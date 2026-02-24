@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime? @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Subscription fields
+  subscriptionTier   String   @default("free") @map("subscription_tier") // free, pro, business
+  subscriptionStatus String   @default("inactive") @map("subscription_status") // active, inactive, cancelled
+  credits            Int      @default(100)
+  creditsUsed        Int      @default(0) @map("credits_used")
+  stripeCustomerId   String?  @map("stripe_customer_id")
+  stripeSubscriptionId String? @map("stripe_subscription_id")
+  currentPeriodEnd   DateTime? @map("current_period_end")
+
+  accounts      Account[]
+  sessions      Session[]
+  generations   Generation[]
+  apiKeys       ApiKey[]
+  usageLogs     UsageLog[]
+
+  @@map("users")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verificationtokens")
+}
+
+model Generation {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  type        String   // image, text, code, chat, voice, video_script
+  prompt      String   @db.Text
+  result      String?  @db.Text
+  creditsUsed Int      @map("credits_used")
+  status      String   @default("pending") // pending, completed, failed
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // For image generations
+  imageUrl    String?  @map("image_url")
+  
+  // For text/code generations
+  content     String?  @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("generations")
+}
+
+model ApiKey {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  name        String
+  key         String   @unique
+  lastUsed    DateTime? @map("last_used")
+  expiresAt   DateTime? @map("expires_at")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_keys")
+}
+
+model UsageLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  action      String   // generation_type, api_call, etc.
+  creditsUsed Int      @map("credits_used")
+  metadata    Json?    // Additional data about the usage
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("usage_logs")
+}
+
+model PricingPlan {
+  id          String   @id @default(cuid())
+  name        String   // Free, Pro, Business
+  tier        String   @unique // free, pro, business
+  price       Int      // Price in cents
+  description String
+  features    String[] // Array of feature descriptions
+  credits     Int      // Monthly credits
+  isPopular   Boolean  @default(false) @map("is_popular")
+  stripePriceId String? @map("stripe_price_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("pricing_plans")
+}
